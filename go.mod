@@ -11,14 +11,14 @@ require (
 	github.com/bborbe/errors v1.7.1
 	github.com/bborbe/kv v1.21.31
 	github.com/bborbe/log v1.7.10
-	github.com/bborbe/math v1.4.21
+	github.com/bborbe/math v1.4.22
 	github.com/bborbe/run v1.13.0
 	github.com/bborbe/sentry v1.11.1
 	github.com/bborbe/time v1.27.30
 	github.com/getsentry/sentry-go v0.50.0
 	github.com/golang/glog v1.2.5
 	github.com/gorilla/mux v1.8.1
-	github.com/onsi/ginkgo/v2 v2.34.0
+	github.com/onsi/ginkgo/v2 v2.35.0
 	github.com/onsi/gomega v1.44.0
 	github.com/prometheus/client_golang v1.25.0
 )
