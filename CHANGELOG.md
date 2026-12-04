@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: add `RegisterPprofIfLoopback` and `RegisterPprofWithAuth`, which mount the pprof endpoints only on a loopback listen or behind an `Authorization: Bearer` gate, and share the five route paths with `RegisterPprof`
+
 ## v1.28.3
 
 - chore: update github.com/bborbe/math to v1.4.22, github.com/onsi/ginkgo/v2 to v2.35.0

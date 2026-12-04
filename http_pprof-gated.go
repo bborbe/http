@@ -1,0 +1,106 @@
+// Copyright (c) 2026 Benjamin Borbe All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package http
+
+import (
+	"crypto/subtle"
+	"net"
+	"net/http"
+	"net/http/pprof"
+
+	"github.com/golang/glog"
+	"github.com/gorilla/mux"
+)
+
+// IsLoopbackListen reports whether a "host:port" listen address binds to a
+// loopback interface.
+//
+// An address that cannot be parsed or resolved is reported as not loopback:
+// "cannot prove loopback" must withhold a debug surface, never expose it.
+func IsLoopbackListen(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if host == "" {
+		// An empty host binds every interface, so it is not loopback.
+		return false
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.IsLoopback()
+	}
+	resolved, err := net.ResolveIPAddr("ip", host)
+	if err != nil {
+		return false
+	}
+	return resolved.IP.IsLoopback()
+}
+
+// RegisterPprofIfLoopback mounts the pprof endpoints on router when listen is
+// a loopback address, and reports whether it did.
+func RegisterPprofIfLoopback(router *mux.Router, listen string) bool {
+	if router == nil {
+		glog.Warningf("pprof registration skipped for listen %q: nil router", listen)
+		return false
+	}
+	if !IsLoopbackListen(listen) {
+		glog.Warningf(
+			"pprof endpoints not registered for listen %q: /debug/pprof/cmdline would publish this process's argv to every interface bound",
+			listen,
+		)
+		return false
+	}
+	glog.Infof("registering pprof endpoints for loopback listen %q", listen)
+	registerPprofPaths(router, nil)
+	return true
+}
+
+// RegisterPprofWithAuth mounts the pprof endpoints on router behind a bearer
+// token gate, and reports whether it mounted. An empty token mounts nothing.
+func RegisterPprofWithAuth(router *mux.Router, token string) bool {
+	if router == nil {
+		glog.Warningf("pprof registration skipped: nil router")
+		return false
+	}
+	if token == "" {
+		glog.Warningf(
+			"pprof endpoints not registered: an empty token would publish the profile surface unauthenticated",
+		)
+		return false
+	}
+	glog.Infof("registering pprof endpoints behind bearer token")
+	registerPprofPaths(router, func(next http.Handler) http.Handler {
+		return NewPprofAuthHandler(next, token)
+	})
+	return true
+}
+
+// NewPprofAuthHandler wraps next so a request without
+// "Authorization: Bearer <token>" is answered 401 before next runs.
+func NewPprofAuthHandler(next http.Handler, token string) http.Handler {
+	expected := []byte("Bearer " + token)
+	return http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
+		presented := []byte(req.Header.Get("Authorization"))
+		if subtle.ConstantTimeCompare(presented, expected) != 1 {
+			resp.Header().Set("WWW-Authenticate", "Bearer")
+			resp.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(resp, req)
+	})
+}
+
+func registerPprofPaths(router *mux.Router, wrap func(http.Handler) http.Handler) {
+	if wrap == nil {
+		wrap = func(handler http.Handler) http.Handler {
+			return handler
+		}
+	}
+	router.PathPrefix("/debug/pprof/cmdline").Handler(wrap(http.HandlerFunc(pprof.Cmdline)))
+	router.PathPrefix("/debug/pprof/profile").Handler(wrap(http.HandlerFunc(pprof.Profile)))
+	router.PathPrefix("/debug/pprof/symbol").Handler(wrap(http.HandlerFunc(pprof.Symbol)))
+	router.PathPrefix("/debug/pprof/trace").Handler(wrap(http.HandlerFunc(pprof.Trace)))
+	router.PathPrefix("/debug/pprof/").Handler(wrap(http.HandlerFunc(pprof.Index)))
+}
