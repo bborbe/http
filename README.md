@@ -342,6 +342,7 @@ Built-in handlers for performance profiling:
 - Memory profiling: `/debug/pprof/heap`
 - Goroutine profiling: `/debug/pprof/goroutine`
 - `RegisterPprofIfLoopback`: mounts the pprof endpoints only when the listen address is loopback
+- `RegisterPprofIfLoopbackRequest`: mounts the pprof endpoints and answers 404 to every request whose connection is not loopback, for a server bound to all interfaces
 - `RegisterPprofWithAuth`: mounts the pprof endpoints behind an `Authorization: Bearer <token>` gate
 
 ### Metrics Integration

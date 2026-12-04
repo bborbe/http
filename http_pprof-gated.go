@@ -38,6 +38,27 @@ func IsLoopbackListen(addr string) bool {
 	return resolved.IP.IsLoopback()
 }
 
+// IsLoopbackAddr reports whether a request's remote "host:port" address is a
+// loopback address.
+//
+// An address that cannot be parsed is reported as not loopback: "cannot prove
+// loopback" must withhold the debug surface, never expose it.
+func IsLoopbackAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		ip := net.ParseIP(addr)
+		if ip == nil {
+			return false
+		}
+		return ip.IsLoopback()
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false
+	}
+	return ip.IsLoopback()
+}
+
 // RegisterPprofIfLoopback mounts the pprof endpoints on router when listen is
 // a loopback address, and reports whether it did.
 func RegisterPprofIfLoopback(router *mux.Router, listen string) bool {
@@ -75,6 +96,37 @@ func RegisterPprofWithAuth(router *mux.Router, token string) bool {
 		return NewPprofAuthHandler(next, token)
 	})
 	return true
+}
+
+// RegisterPprofIfLoopbackRequest mounts the pprof endpoints on router and
+// answers 404 to every request that does not come from a loopback address.
+// Use it for a server that binds all interfaces and cannot be rebound.
+func RegisterPprofIfLoopbackRequest(router *mux.Router) bool {
+	if router == nil {
+		glog.Warningf("pprof registration skipped: nil router")
+		return false
+	}
+	glog.Infof("registering pprof endpoints with per-request loopback check")
+	registerPprofPaths(router, func(next http.Handler) http.Handler {
+		return NewPprofLoopbackHandler(next)
+	})
+	return true
+}
+
+// NewPprofLoopbackHandler wraps next so a request whose connection remote
+// address is not loopback is answered 404 before next runs.
+//
+// Only the connection's remote address is consulted. Forwarded headers such as
+// X-Forwarded-For and X-Real-IP are attacker-controlled and deliberately
+// ignored: honouring them would let a remote caller claim to be local.
+func NewPprofLoopbackHandler(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
+		if !IsLoopbackAddr(req.RemoteAddr) {
+			http.NotFound(resp, req)
+			return
+		}
+		next.ServeHTTP(resp, req)
+	})
 }
 
 // NewPprofAuthHandler wraps next so a request without

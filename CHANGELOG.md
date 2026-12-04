@@ -11,6 +11,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 ## Unreleased
 
 - feat: add `RegisterPprofIfLoopback` and `RegisterPprofWithAuth`, which mount the pprof endpoints only on a loopback listen or behind an `Authorization: Bearer` gate, and share the five route paths with `RegisterPprof`
+- feat: add `RegisterPprofIfLoopbackRequest` and `NewPprofLoopbackHandler`, which mount the pprof endpoints on a server bound to all interfaces and answer 404 to every request whose connection remote address is not loopback, ignoring forwarded headers
 
 ## v1.28.3
 

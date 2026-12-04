@@ -52,8 +52,8 @@ behind an auth secret. The library should provide the safe shapes once.
 - Changing `RegisterPprof`. It keeps its exact signature and behaviour — it
   still mounts unconditionally with no gate and no log line, because its
   existing callers gate the router themselves.
-- Per-request authorization, rate limiting or IP filtering beyond the two gates
-  above.
+- Per-request authorization, rate limiting or IP filtering beyond the three
+  gates above.
 
 ## Technical Specification
 
@@ -61,8 +61,11 @@ New file `http_pprof-gated.go`, package `http`.
 
 ```go
 func IsLoopbackListen(addr string) bool
+func IsLoopbackAddr(addr string) bool
 func RegisterPprofIfLoopback(router *mux.Router, listen string) bool
+func RegisterPprofIfLoopbackRequest(router *mux.Router) bool
 func RegisterPprofWithAuth(router *mux.Router, token string) bool
+func NewPprofLoopbackHandler(next http.Handler) http.Handler
 func NewPprofAuthHandler(next http.Handler, token string) http.Handler
 ```
 
@@ -81,6 +84,37 @@ otherwise mounts every endpoint wrapped by `NewPprofAuthHandler`, logging one
 `NewPprofAuthHandler` compares the presented `Authorization` header against
 `Bearer <token>` with `crypto/subtle.ConstantTimeCompare`. On mismatch it writes
 `401` with `WWW-Authenticate: Bearer` and does not call `next`.
+
+`IsLoopbackAddr` classifies a request's remote address: it splits the host and
+port, parses the host as an IP, and reports `ip.IsLoopback()`. When the split
+fails it parses the whole string as an IP. An unparseable address is `false`.
+
+`RegisterPprofIfLoopbackRequest` checks the router for nil, logs one `Infof`,
+and mounts all five endpoints wrapped by `NewPprofLoopbackHandler`. That handler
+reads `r.RemoteAddr` only and answers `404` to a non-loopback caller before
+`next` runs.
+
+### Three forms
+
+The three registration helpers answer three different questions:
+
+- `RegisterPprofIfLoopback` is a bind-time gate: use it for an admin server
+  that already listens on a loopback address.
+- `RegisterPprofIfLoopbackRequest` is a per-request gate: use it for a server
+  bound to all interfaces that cannot be rebound, such as `vault-ui` and
+  `vault-api` on `:9090` behind a gateway. Loopback callers get the profile
+  surface; every other caller gets `404`.
+- `RegisterPprofWithAuth` is a bearer gate: use it for remote access where a
+  credential is available.
+
+### Decision: the per-request gate ignores forwarded headers
+
+`NewPprofLoopbackHandler` consults `r.RemoteAddr` and nothing else. It
+deliberately does not read `X-Forwarded-For`, `X-Real-IP` or any other header.
+A forwarded header is attacker-controlled: honouring it would let a remote
+caller claim to be loopback and would turn the gate into a no-op behind any
+proxy that forwards untrusted headers. A `404` (rather than `403`) is returned
+so the endpoint does not advertise that it exists.
 
 The five routes live in one unexported `registerPprofPaths(router, wrap)`.
 `RegisterPprof` and `RegisterPprofIfLoopback` pass a nil wrapper (identity);
@@ -111,7 +145,14 @@ dependency bump, so the gate stops existing in more than one place.
 - nil-router handling for both helpers;
 - the bearer gate's accept and reject, including `WWW-Authenticate`;
 - the five-path set for both mounting helpers and for the auth helper with and
-  without credentials.
+  without credentials;
+- an `IsLoopbackAddr` table over loopback IPv4/IPv6 with and without a port, a
+  private address, a malformed address and an empty string;
+- `NewPprofLoopbackHandler` accepting loopback, rejecting a remote address
+  without calling `next`, and rejecting a remote address that carries a
+  spoofed `X-Forwarded-For: 127.0.0.1`;
+- the five-path set for `RegisterPprofIfLoopbackRequest`, served to both a
+  loopback and a remote caller.
 
 Requests use `net/http/httptest`; no real socket is bound.
 

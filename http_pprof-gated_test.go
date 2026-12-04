@@ -25,6 +25,18 @@ func serve(router *mux.Router, target string, authorization string) *httptest.Re
 	return resp
 }
 
+func serveFromAddr(
+	router *mux.Router,
+	target string,
+	remoteAddr string,
+) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	req.RemoteAddr = remoteAddr
+	resp := httptest.NewRecorder()
+	router.ServeHTTP(resp, req)
+	return resp
+}
+
 var _ = Describe("Pprof gated registration", func() {
 	Describe("IsLoopbackListen", func() {
 		DescribeTable("classifies the listen address",
@@ -40,6 +52,109 @@ var _ = Describe("Pprof gated registration", func() {
 			Entry("private address is not loopback", "192.168.178.30:9090", false),
 			Entry("malformed address", "not-an-address", false),
 			Entry("empty address", "", false),
+		)
+	})
+
+	Describe("IsLoopbackAddr", func() {
+		DescribeTable("classifies the remote address",
+			func(addr string, expected bool) {
+				Expect(libhttp.IsLoopbackAddr(addr)).To(Equal(expected))
+			},
+			Entry("IPv4 loopback with port", "127.0.0.1:54321", true),
+			Entry("IPv6 loopback with port", "[::1]:54321", true),
+			Entry("private address is not loopback", "192.168.178.30:54321", false),
+			Entry("other private address is not loopback", "10.0.0.1:1", false),
+			Entry("bare loopback without port", "127.0.0.1", true),
+			Entry("hostname is not parsed as an IP", "localhost:54321", false),
+			Entry("malformed address", "not-an-address", false),
+			Entry("empty address", "", false),
+		)
+	})
+
+	Describe("NewPprofLoopbackHandler", func() {
+		It("calls next for a loopback remote address", func() {
+			calls := 0
+			next := http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
+				calls++
+				resp.WriteHeader(http.StatusOK)
+			})
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.RemoteAddr = "127.0.0.1:54321"
+			resp := httptest.NewRecorder()
+
+			libhttp.NewPprofLoopbackHandler(next).ServeHTTP(resp, req)
+
+			Expect(resp.Code).To(Equal(http.StatusOK))
+			Expect(calls).To(Equal(1))
+		})
+
+		It("answers 404 without calling next for a remote address", func() {
+			calls := 0
+			next := http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
+				calls++
+				resp.WriteHeader(http.StatusOK)
+			})
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.RemoteAddr = "192.168.178.30:54321"
+			resp := httptest.NewRecorder()
+
+			libhttp.NewPprofLoopbackHandler(next).ServeHTTP(resp, req)
+
+			Expect(resp.Code).To(Equal(http.StatusNotFound))
+			Expect(calls).To(Equal(0))
+		})
+
+		It("ignores a forwarded header claiming loopback", func() {
+			calls := 0
+			next := http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
+				calls++
+				resp.WriteHeader(http.StatusOK)
+			})
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.RemoteAddr = "192.168.178.30:54321"
+			req.Header.Set("X-Forwarded-For", "127.0.0.1")
+			resp := httptest.NewRecorder()
+
+			libhttp.NewPprofLoopbackHandler(next).ServeHTTP(resp, req)
+
+			Expect(resp.Code).To(Equal(http.StatusNotFound))
+			Expect(calls).To(Equal(0))
+		})
+	})
+
+	Describe("RegisterPprofIfLoopbackRequest", func() {
+		It("does not panic on a nil router", func() {
+			Expect(libhttp.RegisterPprofIfLoopbackRequest(nil)).To(BeFalse())
+		})
+
+		DescribeTable("serves every endpoint to a loopback caller",
+			func(target string) {
+				router := mux.NewRouter()
+				Expect(libhttp.RegisterPprofIfLoopbackRequest(router)).To(BeTrue())
+				Expect(
+					serveFromAddr(router, target, "127.0.0.1:54321").Code,
+				).ToNot(Equal(http.StatusNotFound))
+			},
+			Entry("/debug/pprof/", "/debug/pprof/"),
+			Entry("/debug/pprof/cmdline", "/debug/pprof/cmdline"),
+			Entry("/debug/pprof/profile", "/debug/pprof/profile?seconds=1"),
+			Entry("/debug/pprof/symbol", "/debug/pprof/symbol"),
+			Entry("/debug/pprof/trace", "/debug/pprof/trace?seconds=1"),
+		)
+
+		DescribeTable("answers 404 to every endpoint for a remote caller",
+			func(target string) {
+				router := mux.NewRouter()
+				Expect(libhttp.RegisterPprofIfLoopbackRequest(router)).To(BeTrue())
+				Expect(
+					serveFromAddr(router, target, "192.168.178.30:54321").Code,
+				).To(Equal(http.StatusNotFound))
+			},
+			Entry("/debug/pprof/", "/debug/pprof/"),
+			Entry("/debug/pprof/cmdline", "/debug/pprof/cmdline"),
+			Entry("/debug/pprof/profile", "/debug/pprof/profile?seconds=1"),
+			Entry("/debug/pprof/symbol", "/debug/pprof/symbol"),
+			Entry("/debug/pprof/trace", "/debug/pprof/trace?seconds=1"),
 		)
 	})
 
