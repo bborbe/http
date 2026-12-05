@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/pprof"
+	"strings"
 
 	"github.com/golang/glog"
 	"github.com/gorilla/mux"
@@ -85,7 +86,8 @@ func RegisterPprofWithAuth(router *mux.Router, token string) bool {
 		glog.Warningf("pprof registration skipped: nil router")
 		return false
 	}
-	if token == "" {
+	trimmedToken := strings.TrimSpace(token)
+	if trimmedToken == "" {
 		glog.Warningf(
 			"pprof endpoints not registered: an empty token would publish the profile surface unauthenticated",
 		)
@@ -93,7 +95,7 @@ func RegisterPprofWithAuth(router *mux.Router, token string) bool {
 	}
 	glog.Infof("registering pprof endpoints behind bearer token")
 	registerPprofPaths(router, func(next http.Handler) http.Handler {
-		return NewPprofAuthHandler(next, token)
+		return NewPprofAuthHandler(next, trimmedToken)
 	})
 	return true
 }
@@ -101,6 +103,11 @@ func RegisterPprofWithAuth(router *mux.Router, token string) bool {
 // RegisterPprofIfLoopbackRequest mounts the pprof endpoints on router and
 // answers 404 to every request that does not come from a loopback address.
 // Use it for a server that binds all interfaces and cannot be rebound.
+//
+// A reverse proxy, sidecar or port-forward running on the same host connects
+// from a loopback address, so every request it forwards passes this gate. The
+// helper is safe only when nothing loopback-originating fronts the server; use
+// RegisterPprofWithAuth when it does.
 func RegisterPprofIfLoopbackRequest(router *mux.Router) bool {
 	if router == nil {
 		glog.Warningf("pprof registration skipped: nil router")
@@ -119,6 +126,11 @@ func RegisterPprofIfLoopbackRequest(router *mux.Router) bool {
 // Only the connection's remote address is consulted. Forwarded headers such as
 // X-Forwarded-For and X-Real-IP are attacker-controlled and deliberately
 // ignored: honouring them would let a remote caller claim to be local.
+//
+// A reverse proxy, sidecar or port-forward running on the same host connects
+// from a loopback address, so every request it forwards passes this gate. The
+// handler is safe only when nothing loopback-originating fronts the server; use
+// NewPprofAuthHandler via RegisterPprofWithAuth when it does.
 func NewPprofLoopbackHandler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
 		if !IsLoopbackAddr(req.RemoteAddr) {
@@ -132,7 +144,7 @@ func NewPprofLoopbackHandler(next http.Handler) http.Handler {
 // NewPprofAuthHandler wraps next so a request without
 // "Authorization: Bearer <token>" is answered 401 before next runs.
 func NewPprofAuthHandler(next http.Handler, token string) http.Handler {
-	expected := []byte("Bearer " + token)
+	expected := []byte("Bearer " + strings.TrimSpace(token))
 	return http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
 		presented := []byte(req.Header.Get("Authorization"))
 		if subtle.ConstantTimeCompare(presented, expected) != 1 {

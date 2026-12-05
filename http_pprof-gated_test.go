@@ -183,6 +183,24 @@ var _ = Describe("Pprof gated registration", func() {
 			Expect(serve(router, "/debug/pprof/", "").Code).To(Equal(http.StatusNotFound))
 		})
 
+		It("mounts nothing for a whitespace-only token", func() {
+			router := mux.NewRouter()
+			Expect(libhttp.RegisterPprofWithAuth(router, "   ")).To(BeFalse())
+			Expect(serve(router, "/debug/pprof/", "").Code).To(Equal(http.StatusNotFound))
+		})
+
+		It("mounts nothing for a newline-only token", func() {
+			router := mux.NewRouter()
+			Expect(libhttp.RegisterPprofWithAuth(router, "\n")).To(BeFalse())
+			Expect(serve(router, "/debug/pprof/", "").Code).To(Equal(http.StatusNotFound))
+		})
+
+		It("trims a trailing newline from the token", func() {
+			router := mux.NewRouter()
+			Expect(libhttp.RegisterPprofWithAuth(router, "s3cret\n")).To(BeTrue())
+			Expect(serve(router, "/debug/pprof/", "Bearer s3cret").Code).To(Equal(http.StatusOK))
+		})
+
 		It("does not panic on a nil router", func() {
 			Expect(libhttp.RegisterPprofWithAuth(nil, "s3cret")).To(BeFalse())
 		})
