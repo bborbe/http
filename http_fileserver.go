@@ -61,6 +61,7 @@ func (f *fileServer) ServeHTTP(resp http.ResponseWriter, req *http.Request) {
 			return
 		}
 		glog.V(3).Infof("file '%s' not found => serve %s", name, f.defaultFile)
+		// #nosec G703 -- defaultFile is a configured field, not request input
 		http.ServeFile(resp, req, path.Join(f.root, f.defaultFile))
 		return
 	}

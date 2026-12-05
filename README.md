@@ -341,6 +341,9 @@ Built-in handlers for performance profiling:
 - CPU profiling: `/debug/pprof/profile`
 - Memory profiling: `/debug/pprof/heap`
 - Goroutine profiling: `/debug/pprof/goroutine`
+- `RegisterPprofIfLoopback`: mounts the pprof endpoints only when the listen address is loopback
+- `RegisterPprofIfLoopbackRequest`: mounts the pprof endpoints and answers 404 to every request whose connection is not loopback, for a server bound to all interfaces; a reverse proxy, sidecar or port-forward on the same host connects from loopback and defeats the gate, so use `RegisterPprofWithAuth` when one fronts the server
+- `RegisterPprofWithAuth`: mounts the pprof endpoints behind an `Authorization: Bearer <token>` gate
 
 ### Metrics Integration
 Prometheus-compatible metrics collection for monitoring request performance, error rates, and more.

@@ -8,6 +8,12 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: add `RegisterPprofIfLoopback` and `RegisterPprofWithAuth`, which mount the pprof endpoints only on a loopback listen or behind an `Authorization: Bearer` gate, and share the five route paths with `RegisterPprof`
+- feat: add `RegisterPprofIfLoopbackRequest` and `NewPprofLoopbackHandler`, which mount the pprof endpoints on a server bound to all interfaces and answer 404 to every request whose connection remote address is not loopback, ignoring forwarded headers
+- fix: treat a whitespace-only token as no token in `RegisterPprofWithAuth` and trim the token before comparing, so a secret read with a trailing newline still matches its bearer header; document the loopback-proxy caveat on the per-request helpers
+
 ## v1.28.3
 
 - chore: update github.com/bborbe/math to v1.4.22, github.com/onsi/ginkgo/v2 to v2.35.0
