@@ -48,7 +48,7 @@ lint:
 vet:
 	go vet -mod=mod $(shell go list -mod=mod ./... | grep -v /vendor/)
 
-VULNCHECK_IGNORE ?= GO-2026-4883 GO-2026-4887
+VULNCHECK_IGNORE ?=
 
 .PHONY: vulncheck
 vulncheck:

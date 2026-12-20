@@ -9,8 +9,4 @@ CVE-2026-33997
 # rpyc 5.3.1 pinned across all services, do not upgrade
 CVE-2024-27758
 
-# GO-2026-4883: no-fix advisory (unmaintained/deprecated package)
-GO-2026-4883
 
-# GO-2026-4887: no-fix advisory (unmaintained/deprecated package)
-GO-2026-4887
