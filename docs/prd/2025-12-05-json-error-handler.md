@@ -620,8 +620,8 @@ func TestJSONErrorHandler_Integration(t *testing.T) {
 
 ## Related Resources
 
-- **Obsidian Task**: `~/Documents/Obsidian/23 Tasks/Implement Standardized JSON Error Responses.md`
-- **Library**: `~/Documents/workspaces/http/`
+- **Obsidian Task**: `$HOME/vaults/private-personal/25 Tasks/Implement Standardized JSON Error Responses.md`
+- **Library**: `$HOME/code/http/`
 - **Similar APIs**: Stripe API error format, Google Cloud API errors, JSON:API spec
 
 ## Updates Log
